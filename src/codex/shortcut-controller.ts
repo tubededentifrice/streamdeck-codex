@@ -1,3 +1,5 @@
+import { BLINK_COLOR, blinkImage } from "@courcelle/streamdeck-shared/plugin";
+import { resolveStyleById } from "@courcelle/streamdeck-shared/styles";
 import streamDeck, { type KeyAction } from "@elgato/streamdeck";
 
 import {
@@ -5,7 +7,6 @@ import {
   type ActionSettings,
   type ShortcutChoice,
 } from "../domain/settings";
-import { resolveStyleById } from "../domain/styles";
 import {
   renderError,
   renderLoading,
@@ -150,14 +151,11 @@ export class ShortcutController {
     visible: VisibleShortcut,
     choice: ShortcutChoice,
   ): Promise<void> {
-    const normal = this.#image(visible, choice);
-    const bright = this.#image(visible, choice, "#ffffff");
-    for (let blink = 0; blink < 3; blink += 1) {
-      await this.#setImage(visible, bright);
-      await new Promise((resolve) => setTimeout(resolve, 55));
-      await this.#setImage(visible, normal);
-      if (blink < 2) await new Promise((resolve) => setTimeout(resolve, 55));
-    }
+    await blinkImage(
+      (image) => this.#setImage(visible, image),
+      this.#image(visible, choice),
+      this.#image(visible, choice, BLINK_COLOR),
+    );
   }
 
   async #setImage(visible: VisibleShortcut, image: string): Promise<void> {

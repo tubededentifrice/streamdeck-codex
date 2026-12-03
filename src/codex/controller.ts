@@ -1,3 +1,4 @@
+import { BLINK_COLOR, blinkImage } from "@courcelle/streamdeck-shared/plugin";
 import streamDeck, { type KeyAction } from "@elgato/streamdeck";
 
 import type {
@@ -364,14 +365,11 @@ export class CodexController {
     settings: ActionSettings,
     state: CodexState,
   ): Promise<void> {
-    const normal = this.#keyImage(kind, settings, state);
-    const bright = this.#keyImage(kind, settings, state, "#ffffff");
-    for (let blink = 0; blink < 3; blink += 1) {
-      await this.#setImage(action, bright);
-      await new Promise((resolve) => setTimeout(resolve, 55));
-      await this.#setImage(action, normal);
-      if (blink < 2) await new Promise((resolve) => setTimeout(resolve, 55));
-    }
+    await blinkImage(
+      (image) => this.#setImage(action, image),
+      this.#keyImage(kind, settings, state),
+      this.#keyImage(kind, settings, state, BLINK_COLOR),
+    );
   }
 }
 

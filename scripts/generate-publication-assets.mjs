@@ -29,8 +29,9 @@ registerHooks({
 
 const { choicesFor, defaultsFor, displayChoice, nextChoice, SHORTCUT_OPTIONS } =
   await import("../src/domain/settings.ts");
-const { activeStyleFor, BUILT_IN_STYLES, resolveStyleById } =
-  await import("../src/domain/styles.ts");
+const { activeStyleFor } = await import("../src/domain/styles.ts");
+const { BUILT_IN_STYLES, resolveStyleById } =
+  await import("@courcelle/streamdeck-shared/styles");
 const { renderKey, renderShortcutKey } =
   await import("../src/ui/key-renderer.ts");
 

@@ -1,12 +1,11 @@
 (() => {
   "use strict";
-  let websocket;
-  let inspectorId;
-  let actionId;
+  const lib = window.CodexPreview.inspector;
+  let inspector;
+  let catalog;
   let kind = "preset";
   let settings = {};
-  let saveTimer;
-  let styleCatalog = { builtInStyles: [], customStyles: [] };
+  let pickers = [];
   let currentState;
   let recentModels = [];
   let suggestionKey;
@@ -75,46 +74,20 @@
     "max",
     "ultra",
   ];
-  // The order in which new values take colors. Same as STYLE_CYCLE.
-  const builtInStyleIds = [
-    "builtin:ocean",
-    "builtin:azure",
-    "builtin:indigo",
-    "builtin:violet",
-    "builtin:plum",
-    "builtin:rose",
-    "builtin:coral",
-    "builtin:amber",
-    "builtin:lime",
-    "builtin:emerald",
-    "builtin:teal",
-    "builtin:cyan",
-    "builtin:slate",
-    "builtin:silver",
-    "builtin:crimson",
-    "builtin:gold",
-  ];
 
-  window.connectElgatoStreamDeckSocket = (
-    port,
-    propertyInspectorId,
-    registerEvent,
-    info,
-    actionInfoJson,
-  ) => {
-    const actionInfo = JSON.parse(actionInfoJson);
-    inspectorId = propertyInspectorId;
-    actionId = actionInfo.action;
-    kind = actionInfo.action.endsWith(".model")
+  lib.connectInspector((connection) => {
+    inspector = connection;
+    const actionUuid = inspector.action;
+    kind = actionUuid.endsWith(".model")
       ? "model"
-      : actionInfo.action.endsWith(".thinking")
+      : actionUuid.endsWith(".thinking")
         ? "thinking"
-        : actionInfo.action.endsWith(".shortcut")
+        : actionUuid.endsWith(".shortcut")
           ? "shortcut"
-          : actionInfo.action.endsWith(".single-preset")
+          : actionUuid.endsWith(".single-preset")
             ? "single"
             : "preset";
-    settings = actionInfo.payload.settings || {};
+    settings = inspector.settings;
     const key = settingKey[kind];
     if (!Array.isArray(settings[key]) || settings[key].length === 0)
       settings[key] = structuredClone(defaults[kind]);
@@ -135,68 +108,40 @@
     }
     const normalizedSettingsChanged =
       settingsBeforeNormalization !== JSON.stringify(settings);
-    websocket = new WebSocket(`ws://127.0.0.1:${port}`);
-    websocket.addEventListener("open", () => {
-      websocket.send(
-        JSON.stringify({ event: registerEvent, uuid: inspectorId }),
-      );
-      sendToPlugin({ type: "styles/get" });
-      if (!singleValue()) {
-        sendToPlugin({ type: "state/get" });
-        window.setInterval(() => sendToPlugin({ type: "state/get" }), 1500);
-      }
-      const intro = document.querySelector("#intro");
-      intro.hidden = kind === "single";
-      intro.textContent =
-        kind === "shortcut"
-          ? "Select the Codex shortcut that this key opens."
-          : "Add one value for a direct set key. Add more values to cycle in this order.";
-      document.querySelector(".add-row").hidden = singleValue();
-      renderDisplayOptions();
-      render();
-      if (normalizedSettingsChanged) save();
+    inspector.onSettings(mergeIncoming);
+    inspector.onMessage((payload) => {
+      if (payload.type !== "state/current") return;
+      currentState =
+        typeof payload.model === "string" && typeof payload.effort === "string"
+          ? payload
+          : undefined;
+      recentModels = Array.isArray(payload.models)
+        ? payload.models.filter((model) => typeof model === "string")
+        : [];
+      renderCurrent();
+      renderSuggestions();
     });
-    websocket.addEventListener("message", (event) => {
-      const message = JSON.parse(event.data);
-      if (message.event === "didReceiveSettings") {
-        mergeIncoming(message.payload?.settings);
-        return;
-      }
-      if (message.event !== "sendToPropertyInspector") return;
-      if (message.payload?.type === "state/current") {
-        currentState =
-          typeof message.payload.model === "string" &&
-          typeof message.payload.effort === "string"
-            ? message.payload
-            : undefined;
-        recentModels = Array.isArray(message.payload.models)
-          ? message.payload.models.filter((model) => typeof model === "string")
-          : [];
-        renderCurrent();
-        renderSuggestions();
-        return;
-      }
-      if (message.payload?.type === "styles/catalog") {
-        styleCatalog = message.payload;
-        render();
-        renderStyleManager();
-      }
-      if (message.payload?.type === "styles/error")
-        document.querySelector("#style-error").textContent =
-          message.payload.message || "Could not save the color preset.";
-    });
-  };
+    catalog = new lib.StyleCatalog(inspector);
+    catalog.onChange(render);
+    lib.mountStyleManager(document.querySelector("main"), inspector, catalog);
+    if (!singleValue()) {
+      sendToPlugin({ type: "state/get" });
+      window.setInterval(() => sendToPlugin({ type: "state/get" }), 1500);
+    }
+    const intro = document.querySelector("#intro");
+    intro.hidden = kind === "single";
+    intro.textContent =
+      kind === "shortcut"
+        ? "Select the Codex shortcut that this key opens."
+        : "Add one value for a direct set key. Add more values to cycle in this order.";
+    document.querySelector(".add-row").hidden = singleValue();
+    renderDisplayOptions();
+    render();
+    if (normalizedSettingsChanged) save();
+  });
 
   function sendToPlugin(payload) {
-    if (websocket?.readyState !== WebSocket.OPEN) return;
-    websocket.send(
-      JSON.stringify({
-        action: actionId,
-        context: inspectorId,
-        event: "sendToPlugin",
-        payload,
-      }),
-    );
+    inspector?.send(payload);
   }
 
   function values() {
@@ -281,17 +226,7 @@
     render();
   }
   function save() {
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      if (websocket?.readyState !== WebSocket.OPEN) return;
-      websocket.send(
-        JSON.stringify({
-          context: inspectorId,
-          event: "setSettings",
-          payload: settings,
-        }),
-      );
-    }, 150);
+    inspector?.save();
   }
 
   function inputRow(container, label, field, value, placeholder) {
@@ -380,10 +315,6 @@
     });
     row.append(labelElement, select);
     container.append(row);
-  }
-
-  function allStyles() {
-    return [...styleCatalog.builtInStyles, ...styleCatalog.customStyles];
   }
 
   function renderDisplayOptions() {
@@ -495,120 +426,41 @@
     );
   }
 
-  function createKeyPreview(value, style, index, inactive = false) {
-    const preview = document.createElement("img");
-    preview.className = "key-preview";
-    preview.alt = "";
-    preview.dataset.choiceIndex = String(index);
-    preview.dataset.styleId = style?.id || "";
-    if (inactive) preview.dataset.inactive = "true";
-    preview.src = previewImage(value, style, inactive);
-    return preview;
-  }
-
   function refreshPreviews() {
-    document.querySelectorAll(".key-preview").forEach((preview) => {
-      const index = Number(preview.dataset.choiceIndex);
-      const value = values()[index];
-      if (!value) return;
-      const style = allStyles().find(
-        (item) => item.id === preview.dataset.styleId,
-      );
-      preview.src = previewImage(
-        value,
-        style,
-        preview.dataset.inactive === "true",
-      );
-    });
+    for (const picker of pickers) picker.refresh();
   }
 
   function styleRow(container, value, index) {
-    const row = document.createElement("div");
-    row.className = "style-field";
-    const labelElement = document.createElement("label");
-    labelElement.textContent = "Colors";
-    const styles = allStyles();
     if (!value.styleId) {
-      value.styleId = builtInStyleIds[index % builtInStyleIds.length];
+      value.styleId = lib.cycleStyleId(index);
       save();
     }
-
-    const selectedStyle = styles.find((style) => style.id === value.styleId);
-    const picker = document.createElement("details");
-    picker.className = "style-picker";
-    const summary = document.createElement("summary");
-    const selectedName = document.createElement("span");
-    selectedName.className = "selected-style-name";
-    selectedName.textContent = selectedStyle?.name || "Unavailable preset";
-    if (kind === "single") {
-      const pair = document.createElement("span");
-      pair.className = "preview-pair";
-      pair.append(
-        createKeyPreview(value, selectedStyle, index),
-        createKeyPreview(value, selectedStyle, index, true),
-      );
-      summary.append(selectedName, pair);
-    } else
-      summary.append(
-        selectedName,
-        createKeyPreview(value, selectedStyle, index),
-      );
-    picker.append(summary);
-
-    const panel = document.createElement("div");
-    panel.className = "style-picker-panel";
-    const populatePicker = () => {
-      if (panel.childElementCount > 0) return;
-      for (const [groupLabel, groupStyles] of [
-        ["Built in", styleCatalog.builtInStyles],
-        ["Custom", styleCatalog.customStyles],
-      ]) {
-        if (groupStyles.length === 0) continue;
-        const heading = document.createElement("div");
-        heading.className = "style-group-title";
-        heading.textContent = groupLabel;
-        const options = document.createElement("div");
-        options.className = "style-options";
-        for (const style of groupStyles) {
-          const option = document.createElement("button");
-          option.type = "button";
-          option.className = "style-option";
-          option.classList.toggle("selected", style.id === value.styleId);
-          option.setAttribute(
-            "aria-pressed",
-            style.id === value.styleId ? "true" : "false",
-          );
-          const name = document.createElement("span");
-          name.textContent = style.name;
-          option.append(createKeyPreview(value, style, index), name);
-          option.addEventListener("click", () => {
-            value.styleId = style.id;
-            picker.open = false;
-            render();
-            save();
-          });
-          options.append(option);
-        }
-        panel.append(heading, options);
-      }
-      if (styles.length === 0) {
-        const loading = document.createElement("p");
-        loading.textContent = "Loading colors…";
-        panel.append(loading);
-      }
-    };
-    picker.addEventListener("toggle", () => {
-      if (picker.open) populatePicker();
+    const previews =
+      kind === "single"
+        ? [
+            (style) => previewImage(value, style, false),
+            (style) => previewImage(value, style, true),
+          ]
+        : [(style) => previewImage(value, style, false)];
+    const picker = lib.stylePicker({
+      catalog,
+      onSelect: (styleId) => {
+        value.styleId = styleId;
+        render();
+        save();
+      },
+      previews,
+      styleId: value.styleId,
     });
-    picker.append(panel);
-    row.append(labelElement, picker);
-    container.append(row);
+    pickers.push(picker);
+    container.append(lib.fieldRow("Colors", picker.element, "style-field"));
   }
 
   function render() {
     const scroll = window.scrollY;
     const container = document.querySelector("#choices");
     container.replaceChildren();
+    pickers = [];
     values().forEach((value, index) => {
       const choice = document.createElement("section");
       choice.className = "choice";
@@ -632,56 +484,28 @@
         container.append(choice);
         return;
       }
-      const buttons = document.createElement("div");
-      buttons.className = "buttons";
-      const cycle = document.createElement("label");
-      cycle.className = "cycle";
-      cycle.title = "Include this value when the key cycles";
-      const enabled = document.createElement("input");
-      enabled.type = "checkbox";
-      enabled.checked = isEnabled(value);
-      enabled.disabled =
-        isEnabled(value) && values().filter(isEnabled).length === 1;
-      enabled.addEventListener("change", () => {
-        if (enabled.checked) delete value.enabled;
-        else value.enabled = false;
-        render();
-        save();
-      });
-      cycle.append(enabled, "Cycle");
-      buttons.append(cycle);
-      for (const [text, move] of [
-        ["↑", -1],
-        ["↓", 1],
-      ]) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = text;
-        button.title = move < 0 ? "Move up" : "Move down";
-        button.disabled = index + move < 0 || index + move >= values().length;
-        button.addEventListener("click", () => {
-          const target = index + move;
-          [values()[index], values()[target]] = [
-            values()[target],
-            values()[index],
-          ];
+      const buttons = lib.choiceControls({
+        count: values().length,
+        enabled: isEnabled(value),
+        enabledCount: values().filter(isEnabled).length,
+        index,
+        onMove: (from, to) => {
+          lib.swap(values(), from, to);
           render();
           save();
-        });
-        buttons.append(button);
-      }
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "Remove";
-      remove.disabled =
-        values().length === 1 ||
-        (isEnabled(value) && values().filter(isEnabled).length === 1);
-      remove.addEventListener("click", () => {
-        values().splice(index, 1);
-        render();
-        save();
+        },
+        onRemove: (position) => {
+          values().splice(position, 1);
+          render();
+          save();
+        },
+        onToggle: (enabled) => {
+          if (enabled) delete value.enabled;
+          else value.enabled = false;
+          render();
+          save();
+        },
       });
-      buttons.append(remove);
       choice.append(buttons);
       container.append(choice);
     });
@@ -723,7 +547,7 @@
   function addValue(model = currentState?.model || "") {
     if (singleValue()) return;
     if (values().length >= 20) return;
-    const styleId = builtInStyleIds[values().length % builtInStyleIds.length];
+    const styleId = lib.cycleStyleId(values().length);
     const effort =
       currentState?.effort && currentState.effort !== "default"
         ? currentState.effort
@@ -792,79 +616,4 @@
       render();
       save();
     });
-
-  const customSelect = document.querySelector("#custom-style");
-  const styleName = document.querySelector("#style-name");
-  const styleBorder = document.querySelector("#style-border");
-  const styleBackground = document.querySelector("#style-background");
-  const styleFont = document.querySelector("#style-font");
-
-  function renderStyleManager() {
-    const selected = customSelect.value;
-    customSelect.replaceChildren();
-    const newOption = document.createElement("option");
-    newOption.value = "";
-    newOption.textContent = "New custom preset";
-    customSelect.append(newOption);
-    for (const style of styleCatalog.customStyles) {
-      const option = document.createElement("option");
-      option.value = style.id;
-      option.textContent = style.name;
-      customSelect.append(option);
-    }
-    customSelect.value = styleCatalog.customStyles.some(
-      (style) => style.id === selected,
-    )
-      ? selected
-      : "";
-    loadCustomStyle();
-  }
-
-  function loadCustomStyle() {
-    const style = styleCatalog.customStyles.find(
-      (item) => item.id === customSelect.value,
-    );
-    if (style) {
-      styleName.value = style.name;
-      styleBorder.value = style.borderColor;
-      styleBackground.value = style.backgroundColor;
-      styleFont.value = style.fontColor;
-    } else {
-      styleName.value = "";
-      styleBorder.value = "#38bdf8";
-      styleBackground.value = "#082f49";
-      styleFont.value = "#f0f9ff";
-    }
-    document.querySelector("#style-update").disabled = !style;
-    document.querySelector("#style-delete").disabled = !style;
-    document.querySelector("#style-error").textContent = "";
-  }
-
-  function editorStyle(id) {
-    return {
-      ...(id ? { id } : {}),
-      name: styleName.value,
-      borderColor: styleBorder.value,
-      backgroundColor: styleBackground.value,
-      fontColor: styleFont.value,
-    };
-  }
-
-  customSelect.addEventListener("change", loadCustomStyle);
-  document
-    .querySelector("#style-new")
-    .addEventListener("click", () =>
-      sendToPlugin({ type: "styles/upsert", style: editorStyle() }),
-    );
-  document.querySelector("#style-update").addEventListener("click", () =>
-    sendToPlugin({
-      type: "styles/upsert",
-      style: editorStyle(customSelect.value),
-    }),
-  );
-  document
-    .querySelector("#style-delete")
-    .addEventListener("click", () =>
-      sendToPlugin({ type: "styles/delete", id: customSelect.value }),
-    );
 })();

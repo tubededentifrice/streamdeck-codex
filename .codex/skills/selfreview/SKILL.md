@@ -85,6 +85,9 @@ For each changed path, check these areas.
 
 ### Extensibility and maintainability
 
+- Put code that another plug-in can use in `../streamdeck-shared`, not here.
+  Do not copy shared code into this repository.
+
 - Keep actions, Codex transport, settings validation, and rendering separate.
 - Avoid model-specific branches when a validated value definition can express
   the behavior.

@@ -256,6 +256,10 @@ The main code areas are:
 - `com.courcelle.codex-controls.sdPlugin/` for the manifest, property inspector,
   and runtime assets.
 
+The key renderer base, color presets, shared property inspector parts, build
+configuration, and package command come from
+[streamdeck-shared](https://github.com/tubededentifrice/streamdeck-shared).
+
 See the [publication guide](docs/publishing.md) before a release. It explains
 the publication files and the package command. Do not run the package command
 until the release is ready.

@@ -1,3 +1,4 @@
+import { fillStyleIds } from "@courcelle/streamdeck-shared/styles";
 import streamDeck, {
   action,
   type DidReceiveSettingsEvent,
@@ -22,7 +23,6 @@ import {
   defaultsFor,
   type SettingsActionKind,
 } from "../domain/settings";
-import { STYLE_CYCLE } from "../domain/styles";
 import { styleService } from "../ui/style-service";
 import { catalogSync, logLinked } from "./catalog-sync";
 
@@ -138,12 +138,7 @@ abstract class CodexAction extends SingletonAction<ActionSettings> {
           return value;
         });
     }
-    const values = result[key];
-    if (Array.isArray(values))
-      for (const [index, value] of values.entries()) {
-        if (value && typeof value === "object" && !value.styleId)
-          value.styleId = STYLE_CYCLE[index % STYLE_CYCLE.length];
-      }
+    fillStyleIds(result[key]);
     return result;
   }
 }
@@ -198,12 +193,7 @@ function withDefaults(
   );
   result.showNext = false;
   result.shortcuts = choicesFor("shortcut", result);
-  const values = result.shortcuts;
-  if (Array.isArray(values))
-    for (const [index, value] of values.entries()) {
-      if (value && typeof value === "object" && !value.styleId)
-        value.styleId = STYLE_CYCLE[index % STYLE_CYCLE.length];
-    }
+  fillStyleIds(result.shortcuts);
   return result;
 }
 

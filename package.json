@@ -23,7 +23,7 @@
     "generate:readme-images": "node --experimental-strip-types scripts/generate-publication-assets.mjs",
     "generate:publication-assets": "node --experimental-strip-types scripts/generate-publication-assets.mjs",
     "lint": "eslint .",
-    "package:plugin": "node scripts/package-plugin.mjs",
+    "package:plugin": "streamdeck-package com.courcelle.codex-controls.sdPlugin",
     "smoke:codex": "CODEX_LIVE_TEST=1 vitest run tests/live-codex.test.ts",
     "test": "vitest run --maxWorkers=1",
     "typecheck": "tsc --noEmit",
@@ -34,10 +34,6 @@
   "devDependencies": {
     "@elgato/cli": "^1.10.5",
     "@eslint/js": "^10.0.1",
-    "@rollup/plugin-commonjs": "^29.0.2",
-    "@rollup/plugin-node-resolve": "^15.2.2",
-    "@rollup/plugin-terser": "^1.0.0",
-    "@rollup/plugin-typescript": "^12.1.0",
     "@tsconfig/node20": "^20.1.2",
     "@types/node": "~24.1.0",
     "eslint": "^10.9.0",
@@ -49,6 +45,7 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
+    "@courcelle/streamdeck-shared": "github:tubededentifrice/streamdeck-shared",
     "@elgato/streamdeck": "^3.0.6",
     "@elgato/utils": "^0.7.0"
   },

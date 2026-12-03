@@ -44,6 +44,11 @@
 
 ## Development
 
+- The key renderer base, color presets, style service, shared property
+  inspector parts and styles, Rollup configuration, and package command come
+  from `@courcelle/streamdeck-shared` (`../streamdeck-shared`). Change shared
+  behavior there and follow its `AGENTS.md`. Keep only Codex-specific code
+  here. Get a new shared commit with `npm update @courcelle/streamdeck-shared`.
 - Preserve user changes and the work of other agents.
 - Add or update tests for changed behavior.
 - Use package scripts for repeatable build, test, lint, and format tasks.

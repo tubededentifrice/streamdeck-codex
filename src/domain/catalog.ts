@@ -1,3 +1,5 @@
+import { cycleStyleId } from "@courcelle/streamdeck-shared/styles";
+
 import { modelLabel } from "./model-label";
 import {
   type ActionSettings,
@@ -9,7 +11,6 @@ import {
   type SettingsActionKind,
   type ThinkingChoice,
 } from "./settings";
-import { STYLE_CYCLE } from "./styles";
 
 /**
  * The models and thinking levels that any key uses. Each entry has the catalog
@@ -192,7 +193,7 @@ export function mergeCatalog(
         enabled: false,
         label: entry.label,
         model: entry.model,
-        styleId: STYLE_CYCLE[models.length % STYLE_CYCLE.length],
+        styleId: cycleStyleId(models.length),
       });
     }
     next.models = models;
@@ -213,7 +214,7 @@ export function mergeCatalog(
         effort: entry.effort,
         enabled: false,
         label: entry.label,
-        styleId: STYLE_CYCLE[efforts.length % STYLE_CYCLE.length],
+        styleId: cycleStyleId(efforts.length),
       });
     }
     next.thinking = efforts;

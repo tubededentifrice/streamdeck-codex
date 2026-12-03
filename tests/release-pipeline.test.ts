@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 const repositoryRoot = new URL("../", import.meta.url);
 
 describe("release pipeline", () => {
-  it("can replace an existing plug-in package", () => {
-    const script = readFileSync(
-      new URL("scripts/package-plugin.mjs", repositoryRoot),
-      "utf8",
-    );
+  it("packages the plug-in with the shared package command", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL("package.json", repositoryRoot), "utf8"),
+    ) as { scripts: Record<string, string> };
 
-    expect(script).toMatch(/"pack"[\s\S]*"--force"/);
+    expect(manifest.scripts["package:plugin"]).toBe(
+      "streamdeck-package com.courcelle.codex-controls.sdPlugin",
+    );
   });
 
   it("checks every required submission image size", () => {
